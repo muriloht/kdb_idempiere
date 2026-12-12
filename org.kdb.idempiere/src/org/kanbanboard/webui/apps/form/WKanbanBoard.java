@@ -41,6 +41,7 @@ import org.adempiere.webui.apps.ProcessModalDialog;
 import org.adempiere.webui.apps.WProcessCtl;
 import org.adempiere.webui.component.Button;
 import org.adempiere.webui.component.Combobox;
+import org.adempiere.webui.component.FlexHlayout;
 import org.adempiere.webui.component.Grid;
 import org.adempiere.webui.component.Label;
 import org.adempiere.webui.component.ListItem;
@@ -86,7 +87,6 @@ import org.kanbanboard.model.MKanbanCard;
 import org.kanbanboard.model.MKanbanParameter;
 import org.kanbanboard.model.MKanbanStatus;
 import org.kanbanboard.model.MKanbanSwimlaneConfiguration;
-import org.zkoss.zhtml.Span;
 import org.zkoss.zk.ui.Component;
 import org.zkoss.zk.ui.HtmlBasedComponent;
 import org.zkoss.zk.ui.Page;
@@ -106,7 +106,6 @@ import org.zkoss.zul.Column;
 import org.zkoss.zul.Columns;
 import org.zkoss.zul.Comboitem;
 import org.zkoss.zul.Div;
-import org.zkoss.zul.Hbox;
 import org.zkoss.zul.Hlayout;
 import org.zkoss.zul.Html;
 import org.zkoss.zul.Menuitem;
@@ -157,7 +156,7 @@ public class WKanbanBoard extends KanbanBoard implements IFormController, EventL
 	private Timer timer;
 	private Menupopup menupopup;
 	private Menupopup cardpopup;
-	private Hbox      northPanelHbox;
+	private Div northPanelHbox;
 	
 	//Process Functionality
 	private Div boardButtonsDiv;
@@ -226,8 +225,8 @@ public class WKanbanBoard extends KanbanBoard implements IFormController, EventL
 		bRefresh.setTooltiptext(Msg.getMsg(Env.getCtx(), "Refresh"));
 		bRefresh.addEventListener(Events.ON_CLICK, this);
 
-		northPanelHbox = new Hbox();
-		northPanelHbox.setAlign("center");
+		northPanelHbox = new Div();
+		northPanelHbox.setStyle("display: flex; flex-direction: row; align-items: center; width: 100%; height: 100%;");
 		northPanelHbox.appendChild(lProcess);
 		// Combobox ZK no lugar do dropdown native (Listbox mold=select):
 		// popup é Component ZK estilizável via CSS, ao contrário do <select>
@@ -284,7 +283,7 @@ public class WKanbanBoard extends KanbanBoard implements IFormController, EventL
 		northPanelHbox.appendChild(bDensityToggle);
 		
 		panel.setHeight("100%");
-		northPanelHbox.setHeight("100%");
+		panel.setWidth("100%");
 		panel.appendChild(northPanelHbox);
 
 		North north = new North();
@@ -502,7 +501,7 @@ public class WKanbanBoard extends KanbanBoard implements IFormController, EventL
 			editor.getLabel().setHflex("1");
 			editor.getLabel().setStyle("text-align: right;");
             if (m_sEditorsTo.get(i) != null) {
-            	Hbox toParams = new Hbox();
+            	FlexHlayout toParams = new FlexHlayout();
             	toParams.appendChild(editor.getComponent());
             	toParams.appendChild(new Label(" - "));
             	toParams.appendChild(m_sEditorsTo.get(i).getComponent());
@@ -645,8 +644,8 @@ public class WKanbanBoard extends KanbanBoard implements IFormController, EventL
 					}
 				}
 				columns.setSizable(true);
-				createRows();	
 				kanbanPanel.appendChild(columns);
+				createRows();	
 				kanbanPanel.appendChild(auxhead);
 			} else if(!isSeries()){
 				Messagebox.show(Msg.getMsg(Env.getCtx(), "KDB_NoStatuses"));
@@ -666,8 +665,8 @@ public class WKanbanBoard extends KanbanBoard implements IFormController, EventL
 			}
 			swimlaneListbox.addEventListener(Events.ON_SELECT, this);
 			
-			Span swimlaneDiv = new Span();
-			swimlaneDiv.setStyle("position: absolute; right: 0;top: 50%;transform: translate(0, -50%);");
+			Div swimlaneDiv = new Div();
+			swimlaneDiv.setStyle("margin-left: auto; display: flex; align-items: center;");
 			Label label = new Label(Msg.getCleanMsg(Env.getCtx(), "GroupedBy"));
 			label.setStyle("padding:3px;");
 			swimlaneDiv.appendChild(label);
@@ -684,51 +683,146 @@ public class WKanbanBoard extends KanbanBoard implements IFormController, EventL
 		Rows rows = kanbanPanel.newRows();
 		resetStatusProperties();
 		if (paintSwimlanes()) {
-			createRowsWithSwimlanes(rows);
+			createRowsWithSwimlanes(rows, MSysConfig.getBooleanValue("KDB_SCROLLING_BY_SWINLANE", false, Env.getAD_Client_ID(Env.getCtx()), Env.getAD_Org_ID(Env.getCtx())));
 		} else {
 			createRegularRows(rows);
 		}
 	}//createRows
 	
-	private void createRowsWithSwimlanes(Rows rows) {
-		Row row;
+	private void createRowsWithSwimlanes(Rows rows, boolean isScrollingBySwinLane) {
+		
+		if(isScrollingBySwinLane) {
+			kanbanPanel.setSizedByContent(false);
+			kanbanPanel.setSpan("false");
+			kanbanPanel.setStyle("table-layout: fixed; width: 100%;");
 
-		for (KanbanSwimlane swimlane : getSwimlanes()) {
-			if (!swimlane.isPrinted()) {
-				Row swimlaneRow = new Row();
-				rows.appendChild(swimlaneRow);
-				createSwimlaneRow(swimlaneRow,swimlane);
-			}
-			while (swimlane.getTotalNumberOfCards() > 0) {
-				row = new Row();
-				for (MKanbanStatus status : getStatuses()) {
-					setRowStyle(row);
-					if (!status.hasMoreCards(swimlane)) {
-						createStatusCellWithNoCards(row, status, swimlane);
+			for (KanbanSwimlane swimlane : getSwimlanes()) {
+				if (!swimlane.isPrinted()) {
+					Row swimlaneRow = new Row();
+					rows.appendChild(swimlaneRow);
+					createSwimlaneRow(swimlaneRow, swimlane);
+				}
+
+				Row dataRow = new Row();
+				Cell dataCell = new Cell();
+				dataCell.setColspan(totalNumberOfColumns);
+				dataCell.setStyle("padding: 0; background: transparent; border: none;");
+
+				Div scrollContainer = new Div();
+				scrollContainer.setStyle("overflow-y: auto; max-height: 30vh; width: 100%; scrollbar-gutter: stable;");
+
+				Grid innerGrid = new Grid();
+				innerGrid.makeNoStrip();
+				innerGrid.setHflex("1"); 
+				innerGrid.setStyle("border: none; table-layout: fixed; width: 100%; background: transparent;");
+
+				Columns innerColumns = new Columns();
+				for (Component comp : kanbanPanel.getColumns().getChildren()) {
+					Column parentCol = (Column) comp;
+					Column childCol = new Column();
+					
+					String parentWidth = parentCol.getWidth();
+					
+					if (parentWidth != null && parentWidth.contains("%")) {
+						String numericValue = parentWidth.replace("%", "").trim();
+						
+						parentCol.setWidth(null); 
+						parentCol.setHflex(numericValue); 
+						childCol.setHflex(numericValue);
+						
+					} else if (parentWidth != null && parentWidth.contains("px")) {
+						childCol.setWidth(parentWidth);
 					} else {
-						if (status.hasQueue()) {
-							if (!status.hasMoreQueuedCards(swimlane)) {
-								createEmptyCell(row, status, swimlane);
-								createCardCell(row, status.getCard(swimlane));
-								swimlane.removeOneCard();
-							} else {
-								createQueuedCardCell(row, status.getQueuedCard(swimlane));
-								swimlane.removeOneCard();
-								if (status.hasMoreStatusCards(swimlane)) {
+						parentCol.setHflex("1");
+						childCol.setHflex("1");
+					}
+					
+					childCol.setAlign(parentCol.getAlign());
+					childCol.setStyle("padding: 0px; border: none; height: 0px; overflow: hidden; line-height: 0px;");
+					innerColumns.appendChild(childCol);
+				}
+				innerGrid.appendChild(innerColumns);
+
+				Rows innerRows = new Rows();
+				innerGrid.appendChild(innerRows);
+
+				while (swimlane.getTotalNumberOfCards() > 0) {
+					Row row = new Row();
+					for (MKanbanStatus status : getStatuses()) {
+						setRowStyle(row);
+						if (!status.hasMoreCards(swimlane)) {
+							createStatusCellWithNoCards(row, status, swimlane);
+						} else {
+							if (status.hasQueue()) {
+								if (!status.hasMoreQueuedCards(swimlane)) {
+									createEmptyCell(row, status, swimlane);
 									createCardCell(row, status.getCard(swimlane));
 									swimlane.removeOneCard();
 								} else {
-									createEmptyCell(row, status, swimlane);
+									createQueuedCardCell(row, status.getQueuedCard(swimlane));
+									swimlane.removeOneCard();
+									if (status.hasMoreStatusCards(swimlane)) {
+										createCardCell(row, status.getCard(swimlane));
+										swimlane.removeOneCard();
+									} else {
+										createEmptyCell(row, status, swimlane);
+									}
 								}
+							} else {
+								createCardCell(row, status.getCard(swimlane));
+								swimlane.removeOneCard();
 							}
-						} else {
-							createCardCell(row, status.getCard(swimlane));
-							swimlane.removeOneCard();
 						}
 					}
+					innerRows.appendChild(row);
 				}
-				rows.appendChild(row);
-				swimlaneRowsMap.get(swimlane.getValue()).add(row);
+
+				scrollContainer.appendChild(innerGrid);
+				dataCell.appendChild(scrollContainer);
+				dataRow.appendChild(dataCell);
+				rows.appendChild(dataRow);
+				
+				swimlaneRowsMap.get(swimlane.getValue()).add(dataRow);
+			}
+		} else {
+			Row row;
+			for (KanbanSwimlane swimlane : getSwimlanes()) {
+				if (!swimlane.isPrinted()) {
+					Row swimlaneRow = new Row();
+					rows.appendChild(swimlaneRow);
+					createSwimlaneRow(swimlaneRow,swimlane);
+				}
+				while (swimlane.getTotalNumberOfCards() > 0) {
+					row = new Row();
+					for (MKanbanStatus status : getStatuses()) {
+						setRowStyle(row);
+						if (!status.hasMoreCards(swimlane)) {
+							createStatusCellWithNoCards(row, status, swimlane);
+						} else {
+							if (status.hasQueue()) {
+								if (!status.hasMoreQueuedCards(swimlane)) {
+									createEmptyCell(row, status, swimlane);
+									createCardCell(row, status.getCard(swimlane));
+									swimlane.removeOneCard();
+								} else {
+									createQueuedCardCell(row, status.getQueuedCard(swimlane));
+									swimlane.removeOneCard();
+									if (status.hasMoreStatusCards(swimlane)) {
+										createCardCell(row, status.getCard(swimlane));
+										swimlane.removeOneCard();
+									} else {
+										createEmptyCell(row, status, swimlane);
+									}
+								}
+							} else {
+								createCardCell(row, status.getCard(swimlane));
+								swimlane.removeOneCard();
+							}
+						}
+					}
+					rows.appendChild(row);
+					swimlaneRowsMap.get(swimlane.getValue()).add(row);
+				}
 			}
 		}
 	}
